@@ -117,9 +117,10 @@ function makeCtx(p){
   };
   return {p,sel,rows,all:n=>T[n]||[],one:id=>sel(id)[0]};
 }
-// year to date for a month picker: January to the latest month of the year in view
-function ytdYear(p,s){const o=s.options();if(!o.length)return null;const v=selOf(p,s);return (v.length?[...v].sort().pop():o[o.length-1].v).slice(0,4)}
-function ytdSet(p,s){const y=ytdYear(p,s);return y?s.options().map(x=>x.v).filter(k=>k.slice(0,4)===y):[]}
+// year to date for a month picker: January to the month picked (YTD May = Jan to May); with nothing picked, to the latest month
+function ytdEnd(p,s){const o=s.options();if(!o.length)return null;const v=selOf(p,s);return v.length?[...v].sort().pop():o[o.length-1].v}
+function ytdYear(p,s){const e=ytdEnd(p,s);return e?e.slice(0,4):null}
+function ytdSet(p,s,end){const e=end||ytdEnd(p,s);return e?s.options().map(x=>x.v).filter(k=>k.slice(0,4)===e.slice(0,4)&&k<=e):[]}
 function isYtd(p,s){if(!s.latest)return false;const v=[...selOf(p,s)].sort(),y=ytdSet(p,s);return v.length>1&&v.length===y.length&&v.every((x,i)=>x===y[i])}
 const slicerSummary=(p,s)=>{const v=selOf(p,s),o=s.options();if(!v.length)return 'All';
   if(isYtd(p,s)){const y=ytdSet(p,s);return `YTD ${y[0].slice(0,4)} (${ymLabel(y[0],true)}–${ymLabel(y[y.length-1],true)})`}const lab=x=>(o.find(q=>q.v===x)||{l:String(x)}).l;return v.length<=2?v.map(lab).join(', '):v.length+' selected'};

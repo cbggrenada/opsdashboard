@@ -128,7 +128,8 @@ document.addEventListener('change',e=>{
   const t=e.target;if(!t.dataset||!t.dataset.sl)return;
   const s=CUR.slicers.find(x=>x.id===t.dataset.sl);const o=s.options()[+t.dataset.i];if(!o)return;
   SEL[CUR.id]=SEL[CUR.id]||{};let cur=selOf(CUR,s);
-  if(s.kind==='single'||s.latest){cur=[o.v];OPEN=null}else cur=t.checked?uniq([...cur,o.v]):cur.filter(x=>x!==o.v);
+  if(s.latest&&isYtd(CUR,s)){cur=ytdSet(CUR,s,o.v);if(cur.length<2)cur=[o.v];OPEN=null}
+  else if(s.kind==='single'||s.latest){cur=[o.v];OPEN=null}else cur=t.checked?uniq([...cur,o.v]):cur.filter(x=>x!==o.v);
   SEL[CUR.id][s.id]=cur;render();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&OPEN){OPEN=null;renderBar()}});

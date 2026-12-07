@@ -3,7 +3,7 @@
    Built on the KPI scorecard (Scorecard_Monthly): one row per KPI per month with Actual, Budget, Prior Year and YTD.
    The Prior Year column also gives last year's months, so a month can be compared with the same month a year earlier
    even before last year's files are uploaded. */
-const CMP={by:'month',sel:[],same:true,kpi:null,chart:null,last:null};
+const CMP={by:'month',sel:[],same:true,upTo:null,kpi:null,chart:null,last:null};
 const CPX_PDF_LIBS=['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'];
 function cpxData(){
   // real rows, plus last year's months from the Prior Year column where there is no real row for them
@@ -46,10 +46,11 @@ function cpxPresets(D){
 function openCompare(start){
   const D=cpxData();if(!D.length){toast('No KPI scorecard data has been uploaded yet.');return}
   const d=document.getElementById('cmpDlg');
+  CMP.upTo=null;
   if(start){CMP.by=start.by;CMP.sel=[...start.sel]}
   else{// start from what the page shows: the months picked on the scorecard, or the latest two months
     const p=CUR,s=p&&(p.slicers||[]).find(x=>x.id==='month'),v=s?[...selOf(p,s)].sort():[];
-    if(s&&isYtd(p,s)){const y=v[0].slice(0,4);CMP.by='year';CMP.sel=cpxOptions('year',D).map(o=>o.v).filter(x=>x<=y).slice(-2)}
+    if(s&&isYtd(p,s)){const y=v[0].slice(0,4),e=v[v.length-1];CMP.upTo=+e.slice(5)<12?+e.slice(5):null;CMP.by='year';CMP.sel=cpxOptions('year',D).map(o=>o.v).filter(x=>x<=y).slice(-2)}
     else if(v.length>1){CMP.by='month';CMP.sel=v.slice(-6)}
     else{CMP.by='month';const ms=cpxOptions('month',D).map(o=>o.v),L=v[0]&&ms.includes(v[0])?v[0]:ms[ms.length-1],i=ms.indexOf(L);CMP.sel=i>0?[ms[i-1],L]:[L]}}
   CMP.same=true;renderCompare();if(!d.open)d.showModal();
@@ -59,9 +60,9 @@ function renderCompare(){
   CMP.sel=uniq(CMP.sel.filter(v=>opts.some(o=>o.v===v))).sort();if(!CMP.sel.length)CMP.sel=cpxDefaults(by,D);
   // years still running are compared like for like: every year up to the same month as the latest one
   const real=D.filter(r=>!r._py),lastReal=real.length?real.reduce((a,r)=>`${r._y}-${pad(r._m)}`>a?`${r._y}-${pad(r._m)}`:a,''):'';
-  const running=by==='year'&&CMP.sel.length>1&&CMP.sel.includes(lastReal.slice(0,4))&&+lastReal.slice(5)<12;
+  const running=by==='year'&&CMP.sel.length>1&&(!!CMP.upTo||CMP.sel.includes(lastReal.slice(0,4))&&+lastReal.slice(5)<12);
   // like for like: up to the latest month that every selected year has
-  const cut=running&&CMP.same?Math.min(+lastReal.slice(5),...CMP.sel.map(y=>Math.max(0,...D.filter(r=>String(r._y)===y).map(r=>r._m)))):null;
+  const cut=running&&CMP.same?Math.min(CMP.upTo||+lastReal.slice(5),...CMP.sel.map(y=>Math.max(0,...D.filter(r=>String(r._y)===y).map(r=>r._m)))):null;
   const P=CMP.sel.map(v=>cpxPeriod(by,v,D,cut)),first=P[0],lastP=P[P.length-1];
   const K=cpxKpis(D).filter(x=>P.some(p=>p.val(x.k)!=null));if(!K.some(x=>x.k===CMP.kpi))CMP.kpi=K.length?K[0].k:null;
   const unit=by==='year'?'year':'month';

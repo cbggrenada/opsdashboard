@@ -102,9 +102,9 @@ function renderBar(){
     const open=OPEN===s.id;
     let list='';
     if(open){
-      let lastG=null;
+      let lastG=null;const yEnd=s.latest&&isYtd(p,s)?[...v].sort().pop():null;   // in YTD the list marks the month it runs to
       list=o.map((x,i)=>{const g=s.grouped&&x.g!==lastG?`<div class="msg">${esc(x.g)}</div>`:'';lastG=x.g;
-        return `${g}<label class="mso"><input type="${s.kind==='single'||s.latest?'radio':'checkbox'}" name="r-${s.id}" data-sl="${s.id}" data-i="${i}" ${v.includes(x.v)?'checked':''}>${esc(x.l)}</label>`}).join('')||'<div class="msg">No values</div>';
+        return `${g}<label class="mso"><input type="${s.kind==='single'||s.latest?'radio':'checkbox'}" name="r-${s.id}" data-sl="${s.id}" data-i="${i}" ${(yEnd?x.v===yEnd:v.includes(x.v))?'checked':''}>${esc(x.l)}</label>`}).join('')||'<div class="msg">No values</div>';
       list=`<div class="msp" role="dialog" aria-label="${esc(s.label)}"><div class="msa">${s.kind==='single'||s.latest?'':`<button data-all="${s.id}">All</button>`}${s.latest?`<button data-ytd="${s.id}">Year to date</button><button data-latest="${s.id}">Latest month</button>`:''}${s.kind==='single'||s.latest?'':`<button data-close="1">Done</button>`}</div><div class="msl">${list}</div></div>`;
     }
     const ytd=s.latest&&o.length?`<div class="seg ytdseg" role="group" aria-label="Period"><button data-latest="${s.id}" aria-pressed="${v.length===1}">Month</button><button data-ytd="${s.id}" aria-pressed="${isYtd(p,s)}">YTD</button></div>`:'';

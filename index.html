@@ -532,9 +532,10 @@ function makeCtx(p){
   };
   return {p,sel,rows,all:n=>T[n]||[],one:id=>sel(id)[0]};
 }
-// year to date for a month picker: January to the latest month of the year in view
-function ytdYear(p,s){const o=s.options();if(!o.length)return null;const v=selOf(p,s);return (v.length?[...v].sort().pop():o[o.length-1].v).slice(0,4)}
-function ytdSet(p,s){const y=ytdYear(p,s);return y?s.options().map(x=>x.v).filter(k=>k.slice(0,4)===y):[]}
+// year to date for a month picker: January to the month picked (YTD May = Jan to May); with nothing picked, to the latest month
+function ytdEnd(p,s){const o=s.options();if(!o.length)return null;const v=selOf(p,s);return v.length?[...v].sort().pop():o[o.length-1].v}
+function ytdYear(p,s){const e=ytdEnd(p,s);return e?e.slice(0,4):null}
+function ytdSet(p,s,end){const e=end||ytdEnd(p,s);return e?s.options().map(x=>x.v).filter(k=>k.slice(0,4)===e.slice(0,4)&&k<=e):[]}
 function isYtd(p,s){if(!s.latest)return false;const v=[...selOf(p,s)].sort(),y=ytdSet(p,s);return v.length>1&&v.length===y.length&&v.every((x,i)=>x===y[i])}
 const slicerSummary=(p,s)=>{const v=selOf(p,s),o=s.options();if(!v.length)return 'All';
   if(isYtd(p,s)){const y=ytdSet(p,s);return `YTD ${y[0].slice(0,4)} (${ymLabel(y[0],true)}–${ymLabel(y[y.length-1],true)})`}const lab=x=>(o.find(q=>q.v===x)||{l:String(x)}).l;return v.length<=2?v.map(lab).join(', '):v.length+' selected'};
@@ -666,9 +667,9 @@ function renderBar(){
     const open=OPEN===s.id;
     let list='';
     if(open){
-      let lastG=null;
+      let lastG=null;const yEnd=s.latest&&isYtd(p,s)?[...v].sort().pop():null;   // in YTD the list marks the month it runs to
       list=o.map((x,i)=>{const g=s.grouped&&x.g!==lastG?`<div class="msg">${esc(x.g)}</div>`:'';lastG=x.g;
-        return `${g}<label class="mso"><input type="${s.kind==='single'||s.latest?'radio':'checkbox'}" name="r-${s.id}" data-sl="${s.id}" data-i="${i}" ${v.includes(x.v)?'checked':''}>${esc(x.l)}</label>`}).join('')||'<div class="msg">No values</div>';
+        return `${g}<label class="mso"><input type="${s.kind==='single'||s.latest?'radio':'checkbox'}" name="r-${s.id}" data-sl="${s.id}" data-i="${i}" ${(yEnd?x.v===yEnd:v.includes(x.v))?'checked':''}>${esc(x.l)}</label>`}).join('')||'<div class="msg">No values</div>';
       list=`<div class="msp" role="dialog" aria-label="${esc(s.label)}"><div class="msa">${s.kind==='single'||s.latest?'':`<button data-all="${s.id}">All</button>`}${s.latest?`<button data-ytd="${s.id}">Year to date</button><button data-latest="${s.id}">Latest month</button>`:''}${s.kind==='single'||s.latest?'':`<button data-close="1">Done</button>`}</div><div class="msl">${list}</div></div>`;
     }
     const ytd=s.latest&&o.length?`<div class="seg ytdseg" role="group" aria-label="Period"><button data-latest="${s.id}" aria-pressed="${v.length===1}">Month</button><button data-ytd="${s.id}" aria-pressed="${isYtd(p,s)}">YTD</button></div>`:'';
@@ -1538,7 +1539,8 @@ document.addEventListener('change',e=>{
   const t=e.target;if(!t.dataset||!t.dataset.sl)return;
   const s=CUR.slicers.find(x=>x.id===t.dataset.sl);const o=s.options()[+t.dataset.i];if(!o)return;
   SEL[CUR.id]=SEL[CUR.id]||{};let cur=selOf(CUR,s);
-  if(s.kind==='single'||s.latest){cur=[o.v];OPEN=null}else cur=t.checked?uniq([...cur,o.v]):cur.filter(x=>x!==o.v);
+  if(s.latest&&isYtd(CUR,s)){cur=ytdSet(CUR,s,o.v);if(cur.length<2)cur=[o.v];OPEN=null}
+  else if(s.kind==='single'||s.latest){cur=[o.v];OPEN=null}else cur=t.checked?uniq([...cur,o.v]):cur.filter(x=>x!==o.v);
   SEL[CUR.id][s.id]=cur;render();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&OPEN){OPEN=null;renderBar()}});
@@ -1559,7 +1561,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>render(
    Built on the KPI scorecard (Scorecard_Monthly): one row per KPI per month with Actual, Budget, Prior Year and YTD.
    The Prior Year column also gives last year's months, so a month can be compared with the same month a year earlier
    even before last year's files are uploaded. */
-const CMP={by:'month',sel:[],same:true,kpi:null,chart:null,last:null};
+const CMP={by:'month',sel:[],same:true,upTo:null,kpi:null,chart:null,last:null};
 const CPX_PDF_LIBS=['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'];
 function cpxData(){
   // real rows, plus last year's months from the Prior Year column where there is no real row for them
@@ -1602,10 +1604,11 @@ function cpxPresets(D){
 function openCompare(start){
   const D=cpxData();if(!D.length){toast('No KPI scorecard data has been uploaded yet.');return}
   const d=document.getElementById('cmpDlg');
+  CMP.upTo=null;
   if(start){CMP.by=start.by;CMP.sel=[...start.sel]}
   else{// start from what the page shows: the months picked on the scorecard, or the latest two months
     const p=CUR,s=p&&(p.slicers||[]).find(x=>x.id==='month'),v=s?[...selOf(p,s)].sort():[];
-    if(s&&isYtd(p,s)){const y=v[0].slice(0,4);CMP.by='year';CMP.sel=cpxOptions('year',D).map(o=>o.v).filter(x=>x<=y).slice(-2)}
+    if(s&&isYtd(p,s)){const y=v[0].slice(0,4),e=v[v.length-1];CMP.upTo=+e.slice(5)<12?+e.slice(5):null;CMP.by='year';CMP.sel=cpxOptions('year',D).map(o=>o.v).filter(x=>x<=y).slice(-2)}
     else if(v.length>1){CMP.by='month';CMP.sel=v.slice(-6)}
     else{CMP.by='month';const ms=cpxOptions('month',D).map(o=>o.v),L=v[0]&&ms.includes(v[0])?v[0]:ms[ms.length-1],i=ms.indexOf(L);CMP.sel=i>0?[ms[i-1],L]:[L]}}
   CMP.same=true;renderCompare();if(!d.open)d.showModal();
@@ -1615,9 +1618,9 @@ function renderCompare(){
   CMP.sel=uniq(CMP.sel.filter(v=>opts.some(o=>o.v===v))).sort();if(!CMP.sel.length)CMP.sel=cpxDefaults(by,D);
   // years still running are compared like for like: every year up to the same month as the latest one
   const real=D.filter(r=>!r._py),lastReal=real.length?real.reduce((a,r)=>`${r._y}-${pad(r._m)}`>a?`${r._y}-${pad(r._m)}`:a,''):'';
-  const running=by==='year'&&CMP.sel.length>1&&CMP.sel.includes(lastReal.slice(0,4))&&+lastReal.slice(5)<12;
+  const running=by==='year'&&CMP.sel.length>1&&(!!CMP.upTo||CMP.sel.includes(lastReal.slice(0,4))&&+lastReal.slice(5)<12);
   // like for like: up to the latest month that every selected year has
-  const cut=running&&CMP.same?Math.min(+lastReal.slice(5),...CMP.sel.map(y=>Math.max(0,...D.filter(r=>String(r._y)===y).map(r=>r._m)))):null;
+  const cut=running&&CMP.same?Math.min(CMP.upTo||+lastReal.slice(5),...CMP.sel.map(y=>Math.max(0,...D.filter(r=>String(r._y)===y).map(r=>r._m)))):null;
   const P=CMP.sel.map(v=>cpxPeriod(by,v,D,cut)),first=P[0],lastP=P[P.length-1];
   const K=cpxKpis(D).filter(x=>P.some(p=>p.val(x.k)!=null));if(!K.some(x=>x.k===CMP.kpi))CMP.kpi=K.length?K[0].k:null;
   const unit=by==='year'?'year':'month';
