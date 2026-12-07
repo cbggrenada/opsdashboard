@@ -57,12 +57,23 @@ page({sec:'brew',id:'brewing',title:'Brewing Performance YTD',tab:'Brewing Perfo
    SUPPLY CHAIN RUNDOWN (CBG_Supply_Chain_Rundown_2026.pbix)
    ============================================================= */
 const BUCKETS=['Breakdowns','Changeover Variation','Quality','Logistics','Utilities','Other'];
-page({sec:'sc',id:'downtime-glance',title:'Downtime at a glance',sub:'for plan attainment',tab:'Downtime at a glance',tables:['YTD_Summary','Daily_2Week','Equipment_Pareto'],
-  slicers:[fieldSlicer('line','Line','YTD_Summary','Line'),monthSlicer(['YTD_Summary','Daily_2Week'])],
+page({sec:'sc',id:'downtime-glance',title:'Downtime at a glance',sub:'for plan attainment',tab:'Downtime at a glance',tables:['YTD_Summary','Daily_2Week','Equipment_Pareto','Fact_Downtime'],
+  slicers:[fieldSlicer('line','Line','YTD_Summary','Line'),monthSlicer(['YTD_Summary','Daily_2Week','Fact_Downtime'])],
   build(c){
     const Y=c.rows('YTD_Summary'),D=c.rows('Daily_2Week'),EP0=c.all('Equipment_Pareto');
-    // equipment Pareto is a year-to-date table: show the latest year in the selection
-    const epY=Math.max(...(Y.length?Y:EP0).map(r=>r._y).filter(isNum)),EP=EP0.filter(r=>r._y==null||r._y===epY);
+    // equipment Pareto: breakdown hours by machine for the months picked (YTD May = Jan to May), built from the monthly downtime;
+    // falls back to the file's year-to-date table when the monthly figures are missing
+    const MACH=new Set((c.all('Dim_Category').length?c.all('Dim_Category').filter(r=>r.Type==='Machine').map(r=>r.Category):
+      ['Uncaser','Washer','EBI','Filler','Pasteuriser','Labeller','Videojet (Coder)','Conveyors','Packer','Carton Errector','Crate Rinser']));
+    const FD0=c.rows('Fact_Downtime').filter(r=>MACH.has(r.Category)),epY=Math.max(...(FD0.length?FD0:Y.length?Y:EP0).map(r=>r._y).filter(isNum));
+    const FD=FD0.filter(r=>r._y===epY),fdM=uniq(FD.filter(r=>r.Hours>0).map(r=>r._m)).sort((a,b)=>a-b);
+    let EP,epWhat;
+    if(FD.length){const h={};FD.forEach(r=>h[r.Category]=(h[r.Category]||0)+(r.Hours||0));const L=Object.entries(h).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]),t=L.reduce((s,x)=>s+x[1],0);let cu=0;
+      EP=L.map(([k,v])=>{cu+=v;return {Equipment:k,Hours:Math.round(v*100)/100,'Cumulative %':Math.round(cu/t*1e4)/100}});
+      const mS=c.sel('month'),y0=fdM.length&&fdM[0]===1;
+      epWhat=!fdM.length?String(epY):fdM.length===1?`${MONTHS_L[fdM[0]-1]} ${epY}`:y0&&fdM.every((m,i)=>m===i+1)?`year to date ${epY} (Jan–${MONTHS[fdM[fdM.length-1]-1]})`:`${fdM.length} months of ${epY}`;
+      if(mS.length&&new Set(mS.map(k=>k.slice(0,4))).size>1)epWhat+=', latest year picked'}
+    else{EP=EP0.filter(r=>r._y==null||r._y===epY);epWhat=`year to date${isFinite(epY)?' '+epY:''} (not affected by the month filter)`}
     const b=k=>sum(Y.filter(r=>r.Bucket===k),'Hours');
     const tot=sum(D,'DowntimeHours');
     const cards=[card('Total downtime',tot,{fmt:F.n1,unit:'h',foot:'All stoppages, daily log'})];
@@ -74,7 +85,7 @@ page({sec:'sc',id:'downtime-glance',title:'Downtime at a glance',sub:'for plan a
     const ptot={m:'Total',line:''};BUCKETS.forEach(b=>ptot[b]=sum(Y.filter(r=>r.Bucket===b),'Hours'));ptot.tot=sum(Y,'Hours');
     return [row(cards),
       chart('Downtime distribution by category',{kind:'donut',labels:donut.labels,sets:[{data:donut.data}],fmt:F.h1}),
-      chart('Equipment downtime and cumulative %',{kind:'bar',hint:`Pareto of breakdown hours by equipment, year to date${isFinite(epY)?' '+epY:''} (not affected by the month filter)`,labels:EP.map(r=>r.Equipment),
+      chart('Equipment downtime and cumulative %',{kind:'bar',hint:`Pareto of breakdown hours by equipment, ${epWhat}`,labels:EP.map(r=>r.Equipment),
         sets:[{label:'Hours',data:EP.map(r=>r.Hours)},{label:'Cumulative %',data:EP.map(r=>r['Cumulative %']),type:'line',axis:'y2',color:PAL[1]}],fmt:F.n1,fmt2:F.p0,y2Max:100,empty:noData('Equipment_Pareto')}),
       lines.length>1?chart('Downtime by category and line',{span:12,kind:'bar',labels:BUCKETS,sets:lines.map((l,i)=>({label:l,data:BUCKETS.map(k=>sum(Y.filter(r=>r.Line===l&&r.Bucket===k),'Hours'))})),fmt:F.n1}):
         (x=>chart('Downtime by category and month',{span:12,kind:'stack',hint:'Hours',labels:x.labels,sets:BUCKETS.map(b=>({label:b,data:x.keys.map(k=>sum(Y.filter(r=>ymKey(r)===k&&r.Bucket===b),'Hours'))})),fmt:F.n0}))(byMonth(Y,rs=>rs)),
